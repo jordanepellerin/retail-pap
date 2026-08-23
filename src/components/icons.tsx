@@ -38,6 +38,20 @@ export function HangerIcon({ className }: IconProps) {
   )
 }
 
+/** Cintre étoilé — pictogramme du conseiller sur le bouton flottant. */
+export function ConseillerIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className={className} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 10V9a2 2 0 112 2h-2l-8.6 5.2a1.4 1.4 0 00.7 2.6h15.8a1.4 1.4 0 00.7-2.6L12 11" />
+      <path
+        d="M19.4 2.6q.5 1.9 2.4 2.4-1.9.5-2.4 2.4-.5-1.9-2.4-2.4 1.9-.5 2.4-2.4z"
+        fill="currentColor"
+        stroke="none"
+      />
+    </svg>
+  )
+}
+
 export function ExpandIcon({ className }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className={className} aria-hidden="true">
