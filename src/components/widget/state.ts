@@ -1,6 +1,6 @@
 import type { Dispatch } from 'react'
 import type { Article, PhaseSelection, PhotoMeta, Step, WidgetState } from '../../types'
-import type { AnalyseResult, BriefResult, MatchResult } from '../../types/ai'
+import type { AnalyseResult, BriefResult, MatchResult, RenderErreurCode } from '../../types/ai'
 import { basculerArticle, retirerArticle } from '../../lib/tenue'
 
 export const initialWidgetState: WidgetState = {
@@ -13,7 +13,7 @@ export const initialWidgetState: WidgetState = {
   analyseStatus: 'idle',
   matches: null,
   brief: { status: 'idle', result: null },
-  renderAI: { status: 'idle', image: null },
+  renderAI: { status: 'idle', image: null, code: null },
   phase: 'demande',
   tenue: [],
   derniersRetires: [],
@@ -41,7 +41,7 @@ export type WidgetAction =
   | { type: 'RENDER_AI_START' }
   | { type: 'RENDER_AI_RESET' }
   | { type: 'RENDER_AI_DONE'; value: string; cle: string }
-  | { type: 'RENDER_AI_ERROR'; cle: string }
+  | { type: 'RENDER_AI_ERROR'; cle: string; code: RenderErreurCode }
   | { type: 'SET_EMAIL'; value: string }
   | { type: 'SET_MESSAGE'; value: string }
   | { type: 'RESET' }
@@ -71,7 +71,7 @@ const invalidation: Pick<WidgetState, 'analyse' | 'analyseStatus' | 'matches' | 
 
 /** La photo n'influence que le rendu. */
 const invalidationRendu: Pick<WidgetState, 'renderAI'> = {
-  renderAI: { status: 'idle', image: null }
+  renderAI: { status: 'idle', image: null, code: null }
 }
 
 /**
@@ -130,17 +130,17 @@ export function widgetReducer(state: WidgetState, action: WidgetAction): WidgetS
     case 'EFFACER_NOTICE':
       return { ...state, derniersRetires: [] }
     case 'RENDER_AI_START':
-      return { ...state, renderAI: { status: 'pending', image: null } }
+      return { ...state, renderAI: { status: 'pending', image: null, code: null } }
     case 'RENDER_AI_RESET':
       // « Réessayer » après un échec : repasser à idle relance l'effet de rendu.
       return { ...state, ...invalidationRendu }
     case 'RENDER_AI_DONE':
       // Réponse tardive (tenue ou photo changée entre-temps) : ignorée.
       if (state.renderAI.status !== 'pending' || cleRendu(state) !== action.cle) return state
-      return { ...state, renderAI: { status: 'done', image: action.value } }
+      return { ...state, renderAI: { status: 'done', image: action.value, code: null } }
     case 'RENDER_AI_ERROR':
       if (state.renderAI.status !== 'pending' || cleRendu(state) !== action.cle) return state
-      return { ...state, renderAI: { status: 'error', image: null } }
+      return { ...state, renderAI: { status: 'error', image: null, code: action.code } }
     case 'SET_EMAIL':
       return { ...state, email: action.value }
     case 'SET_MESSAGE':

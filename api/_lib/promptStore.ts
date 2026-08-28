@@ -54,6 +54,11 @@ function texteValide(v: unknown, max: number): v is string {
  * Ne lève jamais — un store vide ou injoignable rend simplement les défauts.
  */
 export async function getPromptConfig(): Promise<PromptConfig> {
+  // Store non connecté au projet : c'est un déploiement sans prompts éditables,
+  // pas une panne. Sans ce raccourci, `get` levait à CHAQUE appel d'API et le
+  // handler journalisait une trace complète — le bruit qui masquait les vraies
+  // erreurs d'essayage dans les logs.
+  if (!process.env.EDGE_CONFIG?.trim()) return { ...DEFAULT_PROMPT_CONFIG }
   try {
     const brut = await get<Partial<PromptConfig>>('promptConfig')
     if (!brut || typeof brut !== 'object') return { ...DEFAULT_PROMPT_CONFIG }

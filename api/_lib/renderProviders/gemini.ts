@@ -2,7 +2,13 @@
 // PUIS un visuel par pièce de la tenue, et remplace lui-même les vêtements
 // correspondants (tombé, plis, lumière, ombres) en préservant la personne.
 
-import { getGemini, dataUrlEnPart, RENDER_MODELS, avecMeilleurModele } from '../gemini.js'
+import {
+  getGemini,
+  dataUrlEnPart,
+  estCreditEpuise,
+  RENDER_MODELS,
+  avecMeilleurModele
+} from '../gemini.js'
 import type { RenderProvider, RenderProviderInput, RenderProviderResult } from './types.js'
 
 export function creerProviderGemini(): RenderProvider | null {
@@ -43,10 +49,19 @@ export function creerProviderGemini(): RenderProvider | null {
             return { ok: true, imageDataUrl: `data:${mime};base64,${inline.data}` }
           }
         }
-        return { ok: false, error: "Le modèle n'a pas renvoyé d'image." }
+        // Réponse aboutie mais sans image : refus de sécurité, ou texte seul.
+        // Une autre photo peut passer — c'est un échec qui se réessaie.
+        return { ok: false, code: 'modele', error: "Le modèle n'a pas renvoyé d'image." }
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Erreur inconnue'
-        return { ok: false, error: `Essayage impossible : ${msg}` }
+        // Crédit épuisé : toute la cascade a rendu la même erreur, relancer la
+        // referait à l'identique. Le reste (surcharge, panne, coupure) se
+        // réessaie.
+        return {
+          ok: false,
+          code: estCreditEpuise(e) ? 'quota' : 'modele',
+          error: `Essayage impossible : ${msg}`
+        }
       }
     }
   }

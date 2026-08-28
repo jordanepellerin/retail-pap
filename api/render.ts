@@ -102,14 +102,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const notes = typeof body.notes === 'string' ? body.notes.slice(0, 300) : ''
 
   if (!photo || articles.length === 0) {
-    repondre(res, 400, { ok: false, error: "Requête d'essayage incomplète." })
+    repondre(res, 400, { ok: false, code: 'reseau', error: "Requête d'essayage incomplète." })
     return
   }
 
   const config = await getPromptConfig()
   const provider = creerProviderGemini()
   if (!provider) {
-    repondre(res, 503, { ok: false, error: 'Essayage IA indisponible (clé API absente).' })
+    repondre(res, 503, {
+      ok: false,
+      code: 'config',
+      error: 'Essayage IA indisponible (clé API absente).'
+    })
     return
   }
   // Le modèle réellement retenu est journalisé par le provider, qui seul le
@@ -126,7 +130,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   })
   if (resultat.ok) {
     repondre(res, 200, { ok: true, image: resultat.imageDataUrl })
-  } else {
-    repondre(res, 502, { ok: false, error: resultat.error })
+    return
   }
+  // Une ligne qui nomme la cause : sans elle, un crédit épuisé et une panne de
+  // modèle se lisaient pareil dans les logs — quatre « modèle suivant » et un
+  // 502. Le crédit épuisé sort en 429, son vrai statut.
+  console.warn(`Essayage échoué (${resultat.code}) : ${resultat.error}`)
+  repondre(res, resultat.code === 'quota' ? 429 : 502, {
+    ok: false,
+    code: resultat.code,
+    error: resultat.error
+  })
 }

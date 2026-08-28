@@ -1,6 +1,6 @@
 // Domaine métier — typage strict, aucun `any`.
 
-import type { AnalyseResult, BriefResult, MatchResult } from './ai'
+import type { AnalyseResult, BriefResult, MatchResult, RenderErreurCode } from './ai'
 
 /** Famille de produit du catalogue. */
 export type Categorie =
@@ -132,6 +132,8 @@ export interface RenderAIState {
   status: 'idle' | 'pending' | 'done' | 'error'
   /** dataURL de l'essayage généré, si status === 'done'. */
   image: string | null
+  /** Cause de l'échec, si status === 'error' — décide du message et du « Réessayer ». */
+  code: RenderErreurCode | null
 }
 
 /**

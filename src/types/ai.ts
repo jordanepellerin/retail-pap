@@ -54,7 +54,40 @@ export interface RenderRequest {
   /** Notes de style transmises au modèle (ex. « tenue de mariage en extérieur »). */
   notes: string
 }
-export type RenderResponse = { ok: true; image: string } | { ok: false; error: string }
+
+/**
+ * Pourquoi un essayage n'a pas abouti. Sans ce code, les quatre causes se
+ * ressemblaient à l'écran — « Essayage indisponible », toujours accompagné d'un
+ * « Réessayer ». Or relancer un rendu contre un plafond de dépense atteint ou
+ * une clé absente ne peut que réafficher le même échec, après avoir consommé
+ * toute la cascade de modèles et une minute d'attente.
+ *
+ * - `quota`  : crédit épuisé côté fournisseur (plafond de dépense, quota).
+ * - `config` : clé API absente — l'essayage n'est pas installé sur ce déploiement.
+ * - `modele` : le modèle n'a pas rendu d'image (refus, réponse vide, panne).
+ * - `reseau` : requête coupée, expirée, ou réponse illisible.
+ *
+ * Les deux premiers ne se réessaient pas ; les deux derniers, si.
+ */
+export type RenderErreurCode = 'quota' | 'config' | 'modele' | 'reseau'
+
+const RENDER_ERREUR_CODES: readonly RenderErreurCode[] = ['quota', 'config', 'modele', 'reseau']
+
+/** Un « Réessayer » n'a de sens que si la cause peut changer d'ici là. */
+export function estReessayable(code: RenderErreurCode): boolean {
+  return code === 'modele' || code === 'reseau'
+}
+
+/** Code venu du réseau ramené à la liste connue — tout le reste est un aléa. */
+export function asRenderErreurCode(v: unknown): RenderErreurCode {
+  return (RENDER_ERREUR_CODES as readonly unknown[]).includes(v)
+    ? (v as RenderErreurCode)
+    : 'reseau'
+}
+
+export type RenderResponse =
+  | { ok: true; image: string }
+  | { ok: false; error: string; code: RenderErreurCode }
 
 /** Article classé par le scoring code (matching.ts). */
 export interface MatchResult {

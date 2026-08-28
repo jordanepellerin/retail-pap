@@ -9,10 +9,11 @@ import type {
   BriefRequest,
   BriefResponse,
   BriefResult,
+  RenderErreurCode,
   RenderRequest,
   RenderResponse
 } from '../types/ai'
-import { sanitizeAnalyse, sanitizeBrief } from '../types/ai'
+import { asRenderErreurCode, sanitizeAnalyse, sanitizeBrief } from '../types/ai'
 import { sha256 } from './image'
 
 // L'analyse et le brief sont deux appels texte courts ; le rendu image est le
@@ -27,6 +28,12 @@ const cacheRendu = new Map<string, string>()
 // Requêtes en vol : un second appel identique attend la première réponse.
 const enVol = new Map<string, Promise<unknown>>()
 
+/**
+ * Les endpoints répondent TOUJOURS en JSON, y compris en erreur : le corps d'un
+ * 4xx/5xx porte la raison de l'échec, on ne le jette donc pas sur le seul
+ * `res.ok` — c'est ce qui privait le widget de toute explication. null reste
+ * réservé à ce qui n'a produit aucune réponse lisible.
+ */
 async function postJson<T>(url: string, body: unknown, timeoutMs: number): Promise<T | null> {
   try {
     const res = await fetch(url, {
@@ -35,7 +42,6 @@ async function postJson<T>(url: string, body: unknown, timeoutMs: number): Promi
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs)
     })
-    if (!res.ok) return null
     return (await res.json()) as T
   } catch {
     return null // réseau coupé, timeout, JSON invalide → dégradation gracieuse
@@ -92,22 +98,34 @@ export async function reformuler(req: BriefRequest): Promise<BriefResult | null>
   })
 }
 
+/** Issue d'un essayage : l'image, ou la raison de son absence. */
+export type ResultatRendu = { ok: true; image: string } | { ok: false; code: RenderErreurCode }
+
 /**
  * Essayage virtuel : la photo du visiteur + les pièces de sa tenue.
- * Renvoie la dataURL de l'image générée, ou null (la planche de la tenue reste
- * alors affichée). Un seul rendu par photo × composition de tenue.
+ * Renvoie la dataURL de l'image générée, ou le code de l'échec (la planche de
+ * la tenue prend alors le relais, et le code décide de ce que le visiteur lit).
+ * Un seul rendu par photo × composition de tenue.
  */
-export async function rendre(req: RenderRequest): Promise<string | null> {
+export async function rendre(req: RenderRequest): Promise<ResultatRendu> {
   const cle = `rendu:${await sha256(
     JSON.stringify([req.photo, req.articles.map((a) => [a.slots, a.description]), req.notes])
   )}`
   const connue = cacheRendu.get(cle)
-  if (connue) return connue
+  if (connue) return { ok: true, image: connue }
 
-  return unique(cle, async () => {
+  const issue = await unique(cle, async (): Promise<ResultatRendu> => {
     const json = await postJson<RenderResponse>('/api/render', req, RENDU_TIMEOUT_MS)
-    if (!json || !json.ok || !json.image.startsWith('data:image/')) return null
+    // Pas de réponse lisible : coupure, expiration du délai, 500 en HTML.
+    if (!json) return { ok: false, code: 'reseau' }
+    if (!json.ok) return { ok: false, code: asRenderErreurCode(json.code) }
+    // Une réponse ok: true sans image exploitable est un échec de modèle.
+    if (typeof json.image !== 'string' || !json.image.startsWith('data:image/')) {
+      return { ok: false, code: 'modele' }
+    }
     cacheRendu.set(cle, json.image)
-    return json.image
+    return { ok: true, image: json.image }
   })
+  // `unique` type son retour nullable ; ici l'exécuteur ne rend jamais null.
+  return issue ?? { ok: false, code: 'reseau' }
 }

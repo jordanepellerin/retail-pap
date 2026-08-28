@@ -123,6 +123,26 @@ function modeleIndisponible(err: unknown): boolean {
 }
 
 /**
+ * Crédit épuisé chez le fournisseur : plafond de dépense atteint, quota
+ * consommé, facturation suspendue. À distinguer d'un modèle fermé ou saturé :
+ * la cascade descend en vain, TOUS les modèles de la clé renvoient la même
+ * erreur, et réessayer dans la minute n'y change rien. C'est la seule panne que
+ * le widget annonce sans proposer « Réessayer ».
+ *
+ * Les limites de débit atterrissent ici aussi — Google les formule dans les
+ * mêmes termes (« quota », RESOURCE_EXHAUSTED) qu'un plafond de dépense, et
+ * rien dans le message ne permet de les séparer. C'est sans conséquence : une
+ * limite par minute ne se rattrape pas non plus au clic, et le throttle du
+ * widget (20 requêtes/minute par IP) barre la route bien avant.
+ */
+export function estCreditEpuise(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase()
+  return /spend(ing)? cap|quota|exhausted|billing|out of credit|insufficient (credit|fund|balance)|free tier/.test(
+    msg
+  )
+}
+
+/**
  * Exécute `appel` sur le meilleur modèle disponible et renvoie son résultat avec
  * le modèle réellement utilisé (pour les logs). Ne lève que si aucun modèle de
  * la liste n'a abouti — ou si l'erreur ne vient pas du modèle.

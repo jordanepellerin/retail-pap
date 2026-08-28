@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import type { Article } from '../../types'
-import { RENDER_ARTICLES_MAX } from '../../types/ai'
+import { RENDER_ARTICLES_MAX, type RenderErreurCode } from '../../types/ai'
 import { formatPrix } from '../../data/catalogue'
 import { rendre } from '../../lib/aiClient'
+import { avisEchecEssayage } from '../../lib/essayage'
 import { downscaleDataUrl } from '../../lib/image'
 import { visuelsPourRendu } from '../../lib/look'
 import { partagerOuTelecharger, preparerFichierJpg } from '../../lib/partage'
@@ -42,6 +43,8 @@ export default function ModaleEssayage({ look, onFermer }: ModaleEssayageProps) 
   const [erreurPhoto, setErreurPhoto] = useState<string | null>(null)
   const [retenus, setRetenus] = useState<Set<string>>(() => new Set(look.map((a) => a.id)))
   const [statut, setStatut] = useState<Statut>('idle')
+  // Cause du dernier échec : décide du message et du droit de réessayer.
+  const [codeEchec, setCodeEchec] = useState<RenderErreurCode>('reseau')
   const [image, setImage] = useState<string | null>(null)
   const [planche, setPlanche] = useState<string | null>(null)
   const [fichierJpg, setFichierJpg] = useState<File | null>(null)
@@ -52,6 +55,8 @@ export default function ModaleEssayage({ look, onFermer }: ModaleEssayageProps) 
     [look, retenus]
   )
   const visuel = image ?? planche
+  // Ce que le visiteur lit sous la planche de repli, et s'il a un « Réessayer ».
+  const avis = avisEchecEssayage(codeEchec, 'look')
 
   // ── Fenêtre modale : focus, et fond figé pendant l'ouverture ──────────────
   // Dépendances vides, et surtout PAS `onFermer` : un effet qui se ré-abonne à
@@ -107,13 +112,16 @@ export default function ModaleEssayage({ look, onFermer }: ModaleEssayageProps) 
     try {
       const articles = await visuelsPourRendu(pieces)
       const rendu = await rendre({ photo, articles, notes })
-      if (rendu) {
-        setImage(rendu)
+      if (rendu.ok) {
+        setImage(rendu.image)
         setStatut('done')
         return
       }
+      setCodeEchec(rendu.code)
     } catch {
-      // Traité comme un échec : la planche prend le relais ci-dessous.
+      // Échec côté navigateur (visuels illisibles, canvas) : la planche prend le
+      // relais ci-dessous, et une nouvelle tentative peut aboutir.
+      setCodeEchec('reseau')
     }
     setStatut('error')
   }
@@ -335,14 +343,16 @@ export default function ModaleEssayage({ look, onFermer }: ModaleEssayageProps) 
 
                   {statut === 'error' && (
                     <p className="mt-3 font-sans text-[12px] font-light leading-relaxed text-gris-texte">
-                      Essayage indisponible — voici la planche de votre look.{' '}
-                      <button
-                        type="button"
-                        onClick={() => void lancerEssayage()}
-                        className="text-noir-encre underline underline-offset-2 hover:opacity-60"
-                      >
-                        Réessayer
-                      </button>
+                      {avis.texte}{' '}
+                      {avis.reessayable && (
+                        <button
+                          type="button"
+                          onClick={() => void lancerEssayage()}
+                          className="text-noir-encre underline underline-offset-2 hover:opacity-60"
+                        >
+                          Réessayer
+                        </button>
+                      )}
                     </p>
                   )}
                   {statut === 'done' && (

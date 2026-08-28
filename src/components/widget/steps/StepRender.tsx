@@ -13,6 +13,7 @@ import { totalTenue } from '../../../lib/tenue'
 import { intentionCourante } from '../../../lib/intent'
 import { briefCode } from '../../../lib/brief'
 import { rendre } from '../../../lib/aiClient'
+import { avisEchecEssayage } from '../../../lib/essayage'
 import { RENDER_ARTICLES_MAX } from '../../../types/ai'
 
 interface StepRenderProps {
@@ -61,13 +62,15 @@ export default function StepRender({ state, dispatch }: StepRenderProps) {
           articles: visuels,
           notes: briefCode(intention, state.demande).reformulation
         })
-        if (rendu) {
-          dispatch({ type: 'RENDER_AI_DONE', value: rendu, cle })
+        if (rendu.ok) {
+          dispatch({ type: 'RENDER_AI_DONE', value: rendu.image, cle })
           return
         }
-        dispatch({ type: 'RENDER_AI_ERROR', cle })
+        dispatch({ type: 'RENDER_AI_ERROR', cle, code: rendu.code })
       } catch {
-        dispatch({ type: 'RENDER_AI_ERROR', cle })
+        // Échec côté navigateur (visuels illisibles, canvas) : rien à voir avec
+        // le fournisseur, et une nouvelle tentative peut aboutir.
+        dispatch({ type: 'RENDER_AI_ERROR', cle, code: 'reseau' })
       }
     }
     void run()
@@ -112,6 +115,9 @@ export default function StepRender({ state, dispatch }: StepRenderProps) {
   }, [visuel])
 
   if (tenue.length === 0) return null
+
+  // Ce que le visiteur lit sous la planche, et s'il a un « Réessayer ».
+  const avis = avisEchecEssayage(renderAI.code ?? 'reseau', 'tenue')
 
   const relancer = () => {
     lanceRef.current = null // sans cela, l'effet considérerait le rendu déjà lancé
@@ -174,14 +180,16 @@ export default function StepRender({ state, dispatch }: StepRenderProps) {
 
       {renderAI.status === 'error' && avecPhoto && (
         <p className="mt-2 text-center font-sans text-[11px] font-light text-gris-texte">
-          Essayage indisponible — voici la planche de votre tenue.{' '}
-          <button
-            type="button"
-            onClick={relancer}
-            className="text-noir-encre underline underline-offset-2 hover:opacity-60"
-          >
-            Réessayer
-          </button>
+          {avis.texte}{' '}
+          {avis.reessayable && (
+            <button
+              type="button"
+              onClick={relancer}
+              className="text-noir-encre underline underline-offset-2 hover:opacity-60"
+            >
+              Réessayer
+            </button>
+          )}
         </p>
       )}
 
