@@ -147,6 +147,14 @@ morphologie, de la pose et du décor. Les consignes de réalisme textile (tombé
 matière, plis, lumière, ombres, ordre de superposition) restent éditables depuis
 `/admin`.
 
+**L'attente est chiffrée, pas mesurée.** `/api/render` répond une image, jamais
+un avancement : `src/components/ProgressionEssayage.tsx` affiche donc une courbe
+d'attente — `99 × (1 − e^(−t/9 s))` — sous forme d'anneau et de pourcentage —
+montée rapide puis ralentissement, jamais de recul, **plafond à 99 %**. Le
+100 % appartient au résultat, qui remplace le bloc quand il arrive : un compteur
+qui atteint 100 % et fait patienter ment. Le même composant sert au widget
+(`StepRender`) et à la fiche produit (`ModaleEssayage`).
+
 Garde-fous de coût : caches par hash (1 analyse par demande, 1 essayage par
 photo × composition), déduplication des requêtes en vol, plafonds de longueur,
 throttle par IP, body ≤ 3,5 Mo. Coût typique : 2 appels texte courts + 1 image

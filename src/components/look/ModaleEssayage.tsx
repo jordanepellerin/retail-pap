@@ -10,6 +10,7 @@ import { composerPlanche } from '../../lib/planche'
 import { totalTenue } from '../../lib/tenue'
 import { CloseIcon, DownloadIcon } from '../icons'
 import Logo from '../Logo'
+import ProgressionEssayage from '../ProgressionEssayage'
 import VisuelProduit from '../VisuelProduit'
 
 interface ModaleEssayageProps {
@@ -300,10 +301,9 @@ export default function ModaleEssayage({ look, onFermer }: ModaleEssayageProps) 
                     {statut === 'pending' ? (
                       <div className="flex h-[420px] flex-col items-center justify-center bg-blanc-pur px-6 text-center">
                         <Logo large className="text-noir-encre" />
-                        <span className="mt-7 h-7 w-7 animate-spin rounded-full border-2 border-noir-encre/15 border-t-sable" />
-                        <p className="mt-4 font-sans text-[11px] font-light uppercase tracking-[0.16em] text-gris-texte">
-                          Essayage en cours…
-                        </p>
+                        <div className="mt-7">
+                          <ProgressionEssayage />
+                        </div>
                       </div>
                     ) : visuel ? (
                       <img

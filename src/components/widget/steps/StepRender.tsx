@@ -5,6 +5,7 @@ import { cleRendu } from '../state'
 import { StepEyebrow, PrimaryButton, SecondaryButton, VignetteArticle } from '../ui'
 import { DownloadIcon } from '../../icons'
 import Logo from '../../Logo'
+import ProgressionEssayage from '../../ProgressionEssayage'
 import { formatPrix } from '../../../data/catalogue'
 import { visuelsPourRendu } from '../../../lib/look'
 import { partagerOuTelecharger, preparerFichierJpg } from '../../../lib/partage'
@@ -138,10 +139,9 @@ export default function StepRender({ state, dispatch }: StepRenderProps) {
               style={{ height: 320, width: 320, maxWidth: '100%' }}
             >
               <Logo large className="text-noir-encre" />
-              <span className="mt-7 h-7 w-7 animate-spin rounded-full border-2 border-noir-encre/15 border-t-sable" />
-              <p className="mt-4 font-sans text-[11px] font-light uppercase tracking-[0.16em] text-noir-encre/70">
-                Essayage en cours…
-              </p>
+              <div className="mt-7">
+                <ProgressionEssayage classeLibelle="text-noir-encre/70" />
+              </div>
             </div>
           ) : visuel ? (
             <img
