@@ -17,6 +17,7 @@ export const initialWidgetState: WidgetState = {
   phase: 'demande',
   tenue: [],
   derniersRetires: [],
+  refusTenue: null,
   email: '',
   message: ''
 }
@@ -116,19 +117,24 @@ export function widgetReducer(state: WidgetState, action: WidgetAction): WidgetS
     case 'SET_PHASE':
       return { ...state, phase: action.value }
     case 'TOGGLE_ARTICLE': {
-      const { tenue, retires } = basculerArticle(state.tenue, action.value)
-      if (tenue === state.tenue) return state // plafond atteint
-      return { ...state, tenue, derniersRetires: retires, ...invalidationRendu }
+      const { tenue, retires, refus } = basculerArticle(state.tenue, action.value)
+      // Refus : la tenue ne bouge pas, seul le motif change. Ne pas invalider le
+      // rendu ici — rien n'a changé de ce qu'il montre.
+      if (refus) return { ...state, refusTenue: refus, derniersRetires: [] }
+      return { ...state, tenue, derniersRetires: retires, refusTenue: null, ...invalidationRendu }
     }
     case 'RETIRER_ARTICLE':
+      // Retirer une pièce est la sortie de secours d'un refus : le message qui
+      // l'expliquait n'a plus lieu d'être.
       return {
         ...state,
         tenue: retirerArticle(state.tenue, action.id),
         derniersRetires: [],
+        refusTenue: null,
         ...invalidationRendu
       }
     case 'EFFACER_NOTICE':
-      return { ...state, derniersRetires: [] }
+      return { ...state, derniersRetires: [], refusTenue: null }
     case 'RENDER_AI_START':
       return { ...state, renderAI: { status: 'pending', image: null } }
     case 'RENDER_AI_RESET':

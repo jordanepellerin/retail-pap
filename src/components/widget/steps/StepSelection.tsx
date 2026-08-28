@@ -9,7 +9,7 @@ import ModaleFamilles from '../ModaleFamilles'
 import { intentionCourante } from '../../../lib/intent'
 import { briefCode, criteres } from '../../../lib/brief'
 import { categoriesDemandees, classerArticles, prioriserAccords } from '../../../lib/matching'
-import { noticeRemplacement } from '../../../lib/tenue'
+import { enrichitLaTenue, noticeRemplacement, refusAjout } from '../../../lib/tenue'
 
 interface StepSelectionProps {
   state: WidgetState
@@ -21,11 +21,18 @@ function CarrouselCategorie({
   categorie,
   matches,
   retenus,
+  bloques,
   onToggle
 }: {
   categorie: Categorie
   matches: MatchResult[]
   retenus: Set<string>
+  /**
+   * Pièces incompatibles avec la tenue en cours (costume ↔ veste/pantalon).
+   * Atténuées, jamais désactivées : le clic doit rester possible, c'est lui qui
+   * déclenche l'explication.
+   */
+  bloques: Set<string>
   onToggle: (a: Article) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -65,6 +72,7 @@ function CarrouselCategorie({
         >
           {matches.map(({ article }) => {
             const actif = retenus.has(article.id)
+            const bloque = !actif && bloques.has(article.id)
             return (
               <button
                 key={article.id}
@@ -75,7 +83,9 @@ function CarrouselCategorie({
               >
                 {/* object-contain : la pièce est montrée en entier, jamais recadrée */}
                 <div
-                  className="aspect-[3/4] w-full bg-gris-clair"
+                  className={`aspect-[3/4] w-full bg-gris-clair transition-opacity ${
+                    bloque ? 'opacity-50' : ''
+                  }`}
                 >
                   <VisuelProduit
                     article={article}
@@ -105,7 +115,9 @@ function CarrouselCategorie({
                   className={`absolute right-3 top-3 flex h-7 w-7 items-center justify-center text-[14px] transition-colors ${
                     actif
                       ? 'bg-noir-encre text-white'
-                      : 'border border-gris-bordure bg-blanc-pur/90 text-noir-encre'
+                      : bloque
+                        ? 'border border-gris-bordure bg-blanc-pur/70 text-gris-texte'
+                        : 'border border-gris-bordure bg-blanc-pur/90 text-noir-encre'
                   }`}
                   aria-hidden="true"
                 >
@@ -209,6 +221,18 @@ export default function StepSelection({ state, dispatch }: StepSelectionProps) {
   }, [phase, familles, state.matches])
 
   const retenus = new Set(state.tenue.map((a) => a.id))
+  // Pièces que la tenue en cours interdit (costume ↔ veste/pantalon) : calculé
+  // une fois pour toutes les familles affichées, la liste est courte.
+  const bloques = useMemo(
+    () =>
+      new Set(
+        parFamille
+          .flatMap((g) => g.matches)
+          .filter(({ article }) => refusAjout(state.tenue, article) !== null)
+          .map(({ article }) => article.id)
+      ),
+    [parFamille, state.tenue]
+  )
   const nb = state.tenue.length
   const nonVides = parFamille.filter((g) => g.matches.length > 0)
   // Le plafond d'affichage ne vaut que pour la phase `demande`, où les familles
@@ -219,13 +243,13 @@ export default function StepSelection({ state, dispatch }: StepSelectionProps) {
 
   const notice = dernierAjout ? noticeRemplacement(dernierAjout, state.derniersRetires) : null
 
-  // La notice de remplacement s'efface d'elle-même : elle informe, elle ne
-  // demande rien.
+  // Notice et refus s'effacent d'eux-mêmes : ils informent, ils ne demandent
+  // rien. Le refus reste un peu plus longtemps — il y a une consigne à lire.
   useEffect(() => {
-    if (state.derniersRetires.length === 0) return
-    const t = setTimeout(() => dispatch({ type: 'EFFACER_NOTICE' }), 6000)
+    if (state.derniersRetires.length === 0 && !state.refusTenue) return
+    const t = setTimeout(() => dispatch({ type: 'EFFACER_NOTICE' }), state.refusTenue ? 9000 : 6000)
     return () => clearTimeout(t)
-  }, [state.derniersRetires, dispatch])
+  }, [state.derniersRetires, state.refusTenue, dispatch])
 
   const basculer = (article: Article) => {
     setDernierAjout(article)
@@ -238,21 +262,29 @@ export default function StepSelection({ state, dispatch }: StepSelectionProps) {
   }
 
   /**
-   * Familles encore proposables : toutes CELLES QUE LE VISITEUR NE PORTE PAS
-   * déjà — une chemise retenue retire « Chemises » de la liste. Les familles
-   * déjà à l'écran y restent volontairement : au-delà du plafond d'affichage,
-   * c'est par là qu'on les fait apparaître, et les redemander est sans effet
-   * de bord. Une famille sans pièce disponible n'est pas proposée.
+   * Familles encore proposables : celles qui peuvent encore APPORTER une pièce
+   * à la tenue. Une chemise retenue épuise « Chemises » — une deuxième ne
+   * ferait que remplacer la première. « Accessoires », lui, reste ouvert tant
+   * qu'un emplacement d'accessoire est libre : cravate, pochette et ceinture se
+   * cumulent, et retenir la pochette ne doit pas fermer la porte aux deux
+   * autres.
+   *
+   * Les familles déjà à l'écran y restent volontairement : au-delà du plafond
+   * d'affichage, c'est par là qu'on les fait apparaître, et les redemander est
+   * sans effet de bord.
    */
   const famillesProposables = useMemo(() => {
-    const portees = new Set(state.tenue.map((a) => a.categorie))
     const sansBudget = { ...intention, budgetMax: null }
-    return ORDRE_CATEGORIES.filter((c) => !portees.has(c))
-      .map((categorie) => ({
+    return ORDRE_CATEGORIES.map((categorie) => {
+      const pieces = classerArticles(sansBudget, [categorie])
+      return {
         categorie,
-        disponibles: classerArticles(sansBudget, [categorie]).length
-      }))
-      .filter((f) => f.disponibles > 0)
+        // Compté sur la famille entière : c'est le nombre que le carrousel
+        // affichera une fois ouvert, les deux ne doivent pas se contredire.
+        disponibles: pieces.length,
+        ajoutables: pieces.filter((m) => enrichitLaTenue(state.tenue, m.article)).length
+      }
+    }).filter((f) => f.ajoutables > 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.tenue])
 
@@ -309,8 +341,10 @@ export default function StepSelection({ state, dispatch }: StepSelectionProps) {
             </div>
           )}
           <Subtext>
-            Faites glisser pour parcourir, touchez une pièce pour la retenir. Vous ne pouvez garder
-            qu’une pièce par emplacement — la nouvelle remplace l’ancienne.
+            Faites glisser pour parcourir, touchez une pièce pour la retenir. Une seule pièce par
+            emplacement — la nouvelle remplace l’ancienne. Les accessoires, eux, se cumulent
+            (cravate, pochette, ceinture), et un costume complet ne se marie pas avec une veste ou
+            un pantalon séparés.
           </Subtext>
         </>
       ) : (
@@ -319,7 +353,8 @@ export default function StepSelection({ state, dispatch }: StepSelectionProps) {
           <Prompt>Souhaitez-vous compléter votre tenue&nbsp;?</Prompt>
           <Subtext>
             Choisissez les familles que vous voulez voir. Les pièces proposées s’accorderont à ce
-            que vous avez retenu. Rien n’est obligatoire.
+            que vous avez retenu. Les accessoires se cumulent — cravate, pochette et ceinture
+            tiennent ensemble. Rien n’est obligatoire.
           </Subtext>
         </>
       )}
@@ -359,6 +394,18 @@ export default function StepSelection({ state, dispatch }: StepSelectionProps) {
         </div>
       )}
 
+      {/* Refus : l'ajout n'a pas eu lieu, et le visiteur lit pourquoi. Traité en
+          alerte (rouge, role="alert") pour ne pas se confondre avec la notice
+          de remplacement, qui, elle, raconte un geste qui a abouti. */}
+      {state.refusTenue && (
+        <p
+          role="alert"
+          className="anim-bubble mt-3 border-l-2 border-rouge-solde bg-rouge-solde/[0.06] px-3 py-2 font-sans text-[12px] font-light leading-relaxed text-noir-encre"
+        >
+          {state.refusTenue}
+        </p>
+      )}
+
       {notice && (
         <p
           role="status"
@@ -375,6 +422,7 @@ export default function StepSelection({ state, dispatch }: StepSelectionProps) {
             categorie={g.categorie}
             matches={g.matches}
             retenus={retenus}
+            bloques={bloques}
             onToggle={basculer}
           />
         ))}

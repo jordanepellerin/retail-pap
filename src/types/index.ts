@@ -170,6 +170,12 @@ export interface WidgetState {
   tenue: Article[]
   /** Articles retirés par le dernier ajout (notice de remplacement, transitoire). */
   derniersRetires: Article[]
+  /**
+   * Motif du dernier ajout REFUSÉ — costume face à une veste ou un pantalon,
+   * plafond de pièces atteint. Transitoire, affiché en alerte à la sélection ;
+   * null quand le dernier geste a abouti.
+   */
+  refusTenue: string | null
   email: string
   message: string
 }

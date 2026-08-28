@@ -110,11 +110,28 @@ Chaque article revendique un ou plusieurs **emplacements** (`Slot`) :
 | accessoires           | `cou`, `taille`, `poche`, `poignet` |
 
 Deux articles qui se disputent un emplacement ne peuvent pas être portés
-ensemble. **Un conflit ne bloque jamais : il remplace, et l'interface
-l'explique.** Retenir un costume alors qu'une veste et un pantalon sont déjà
-là retire les deux, avec la notice « … ont été retirés : « Costume deux-pièces
-en lin » comprend déjà sa veste et son pantalon. » Idem pour deux pantalons,
-deux paires de chaussures, cravate + nœud papillon.
+ensemble — mais **des emplacements différents se cumulent** : cravate, pochette
+et ceinture tiennent ensemble, et rien ne limite le nombre d'accessoires
+retenus. « Accessoires » reste d'ailleurs proposable dans « Ajouter une
+famille » tant qu'un de ses emplacements est libre, là où une famille à
+emplacement unique (chemises, chaussures…) se referme dès qu'une pièce est
+retenue.
+
+Deux régimes en cas de conflit, que la famille de l'article départage :
+
+- **Remplacement** (le cas courant) — deux pantalons, deux paires de
+  chaussures, cravate + nœud papillon : la nouvelle pièce prend la place de
+  l'ancienne, avec la notice « … a été remplacé — on ne porte qu'une pièce par
+  emplacement. » Le dernier geste du visiteur gagne.
+- **Refus** — le costume complet face à une veste ou un pantalon séparés, dans
+  les deux sens. L'ajout n'a pas lieu, la tenue ne bouge pas, et une alerte dit
+  quoi retirer : « « Costume deux-pièces en laine » est déjà sélectionné : ce
+  costume complet comprend sa veste et son pantalon. Retirez-le pour choisir une
+  veste séparée. » Un costume n'est pas une pièce de plus dans un emplacement,
+  c'est une autre façon de s'habiller : évincer silencieusement la veste et le
+  pantalon déjà retenus ferait disparaître deux choix d'un seul clic. Les pièces concernées sont
+  atténuées dans le carrousel, jamais désactivées — c'est le clic qui déclenche
+  l'explication. Le plafond de `TENUE_MAX` pièces se refuse de la même façon.
 
 Les **dépendances** (pochette sans veste, cravate sans chemise, ceinture sans
 pantalon) donnent un avertissement au récapitulatif, jamais un blocage.
